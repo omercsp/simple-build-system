@@ -75,12 +75,12 @@ Read the file in full before changing it; it is ~500 lines. Key points:
 - **Modules without sources** (pseudo modules that only have sub-modules)
   have an empty `SBS_ARTIFACT`. Guard any rule that uses `$(SBS_ARTIFACT)` as a
   target so you never create a rule with an empty target name.
-- **Messages**: titles (`Building`/`Cleaning`/`Rebuilding '<name>'`) are
-  printed with `$(info ...)` at parse time and can be suppressed through
-  `MODULE_MSG_SUPRESS` (note the spelling) with the ID `build_title`.
-  Non-verbose compile/link lines are `CC\t<file>`, `CXX\t<file>`,
-  `LD\t<artifact>`, `AR\t<artifact>`; `MODULE_VERBOSE=1` prints the full
-  commands instead (`SBS_Q` controls this).
+- **Messages**: titles (`Building`/`Cleaning`/`Rebuilding '<name>'`) and the
+  parallel rebuild warning are printed with `$(info ...)` at parse time. They
+  can be suppressed through `MODULE_MSG_SUPRESS` (note the spelling) with the
+  IDs `build_title` and `parallel_rebuild_wrn`. Non-verbose compile/link lines
+  are `CC\t<file>`, `CXX\t<file>`, `LD\t<artifact>`, `AR\t<artifact>`;
+  `MODULE_VERBOSE=1` prints the full commands instead (`SBS_Q` controls this).
 - **Errors** for invalid settings are raised at parse time with `$(error ...)`.
 - **Debug targets**: `sbs_version`, `sbs_dump_module_vars`,
   `sbs_dump_module_submodules`, `sbs_dump_module_build_steps`,
@@ -152,7 +152,7 @@ warnings with both gcc and clang (`002_binaries` builds with `-Wall -Werror`).
 - Commit subjects use a topic prefix: `sbs:` for `module.inc.mk` changes,
   `test:` for tests, `doc:`/`readme:` for documentation, `github:` for CI.
 - Build system changes and their tests usually go in separate commits (e.g.
-  `sbs: <feature>` followed by `test: <feature>`).
+  `sbs: warn on parallel rebuild` followed by `test: warn on parallel rebuild`).
 - Commits are signed off (`Signed-off-by:`), and the body explains why the
   change was made.
 - Build output (`obj/`, `lib/`) is git-ignored.

@@ -218,4 +218,5 @@
 
 # Space-separated list of SBS message IDs to suppress. Possible IDs are:
 # 1. 'build_title' - The "Building '<NAME>'", "Cleaning '<NAME>'" and "Rebuilding '<NAME>'" titles.
+# 2. 'parallel_rebuild_wrn' - The warning issued on parallel rebuilds ('make clean all -j<N>').
 #MODULE_MSG_SUPRESS :=

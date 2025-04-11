@@ -149,6 +149,8 @@ Every SBS Makefile automatically defines two standard Make targets:
 - `all` (the default target when running `make`) — builds the module, its sub-modules, and any configured build hooks. Parallel builds (`make -j` or `make -j<N>`) are supported out of the box.
 - `clean` (`make clean`) — removes the module's compiled object files, `.d` dependency files, and linked artifact for the active flavor, and recursively cleans all configured sub-modules.
 
+When doing a parallel rebuild, run `make clean` and `make -j` as two separate commands rather than `make clean all -j<N>`—running `clean` and `all` concurrently in the same parallel invocation can race deletion against compilation (SBS prints a warning if you combine them).
+
 # Build configuration
 For basic to intermediate use of SBS, no Makefile rules are needed. Almost all SBS settings are defined using standard GNU Make `<SETTING> := <VALUE>` assignments, so it helps to think of SBS Makefiles as configuration files rather than traditional Makefiles.
 
@@ -430,8 +432,9 @@ gcc  -o /home/user/project/obj/dbg/my_prog /home/user/project/obj/dbg/main.c.o
 ```
 
 ## Suppressing messages
-SBS prints status banners (`Building '<name>'`, `Cleaning '<name>'`, `Rebuilding '<name>'`) when entering a module. You can silence specific SBS messages by listing their IDs in `MODULE_MSG_SUPRESS` (space-separated, set in the Makefile, environment, or command line):
+SBS prints status banners (`Building '<name>'`, `Cleaning '<name>'`, `Rebuilding '<name>'`) when entering a module, as well as a warning when a parallel rebuild (`make clean all -j<N>`) is requested. You can silence specific SBS messages by listing their IDs in `MODULE_MSG_SUPRESS` (space-separated, set in the Makefile, environment, or command line):
 - `build_title` — suppresses the `Building` / `Cleaning` / `Rebuilding` title lines.
+- `parallel_rebuild_wrn` — suppresses the `make clean all -j<N>` race-condition warning.
 
 ```makefile
 MODULE_MSG_SUPRESS := build_title
