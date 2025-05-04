@@ -27,8 +27,9 @@ Design goals that must be preserved:
 | `module.inc.mk` | The entire build system. Version is `SBS_VERSION` near the top. |
 | `Makefile.skel` | Reference of all user settings, each documented in a comment block. |
 | `readme.MD` | User documentation / tutorial. |
-| `run_test.sh` | Runs the test suite across `test/NNN_name/` directories. |
-| `test/NNN_name/` | One directory per test (Makefiles, sources, `run_test.sh`, `expected_output.txt`). |
+| `run_test.sh` | Runs the test suite with XEET (`exec "${XEET:-xeet}" run -c test/xeet.yaml "$@"`). |
+| `test/xeet.yaml` | XEET test definitions. |
+| `test/NNN_name/` | One directory per test (Makefiles, sources, scripts, expected output). |
 | `test/hard_clean.sh` | Deletes every `obj/` and `lib/` directory under the current directory. |
 | `.github/workflows/sanity.yml` | CI: runs `./run_test.sh` on pushes to `master` and `devel`. |
 
@@ -111,40 +112,49 @@ Read the file in full before changing it; it is ~500 lines. Key points:
 
 ## Testing
 
-The tests include the repository's `module.inc.mk` through
-`$(shell git rev-parse --show-toplevel)`, so they must be run inside the git
-checkout.
+Tests use [XEET](https://github.com/omercsp/xeet), which must be on `PATH` (or
+specified via `XEET`). The tests include the repository's `module.inc.mk`
+through `$(shell git rev-parse --show-toplevel)`, so they must be run inside
+the git checkout.
 
 ```bash
-./run_test.sh                        # full suite (gcc and clang, dbg and rel)
-./run_test.sh test/007_deps          # a single test directory
-SHOW_OUTPUT=1 ./run_test.sh          # stream test output while comparing
-VIEW_ONLY=1 ./run_test.sh test/001*  # run without comparing against expected
-UPDATE_RESULTS=1 ./run_test.sh       # refresh expected_output.txt baselines
+./run_test.sh                 # full suite (gcc and clang, dbg and rel); takes a few seconds
+./run_test.sh -t 006_deps     # a single test
+./run_test.sh -g sanity       # a group
+./run_test.sh -j 4            # parallel run
+./run_test.sh --verbose       # more details on failures
 ```
 
-`cd test && ./hard_clean.sh` removes leftover `obj/` and `lib/` directories.
+Step outputs are stored in `test/xeet.out/<test>[:<permutation>]/<step>/stdout`.
+`cd test && ./hard_clean.sh` removes leftover build output.
 
 Test organization:
 
-- Each `test/NNN_name/` directory contains an executable `run_test.sh` and an
-  `expected_output.txt` baseline.
-- `run_test.sh` exports `FULL_TEST=1` (enabling `dbg`/`rel` and `gcc`/`clang`
-  loops in tests that support them), captures combined output to
-  `test_output.txt`, and diffs it against `expected_output.txt` (`DIFF_TOOL`,
-  `KEEP_OUTPUT`, `EXIT_ON_FAILURE` customize failure handling).
+- Numbering: `0xx` core build mechanics, `1xx` binary artifacts and linking,
+  `5xx` output, verbosity and warnings.
+- `make_base` (abstract) runs `make -j clean`, `make -j` and `make -j clean`
+  over a matrix of `flavor: [dbg, rel]` x `csuite: [gcc, clang]`, passing
+  `MODULE_FLAV`/`MODULE_CSUITE` through the environment.
+- `script_base` (abstract) runs `./run_test.sh` in the test directory and
+  compares stdout with `expected_output.txt`. Stderr must be empty.
+- Reusable step templates live under `settings.common_steps` (with
+  `env_inheritance: merge` and global `settings.exec_step.use_os_env: true`).
+- Tests that share a directory between matrix permutations use a resource pool
+  (`tutorial_dir`, `binaries_lock`) so they do not run concurrently.
 - Some scripts generate files during the run (`Makefile` from
   `Makefile.base`, `header.h`, `Makefile.bad`) and remove them afterwards.
   These files are not tracked; never commit them.
 
-To add a test, create `test/NNN_name/` with an executable `run_test.sh`,
-include the root `module.inc.mk` the same way existing tests do, and record
-its baseline in `expected_output.txt`.
+To add a test, create `test/NNN_name/`, include the root `module.inc.mk`
+the same way existing tests do, and add an entry to `test/xeet.yaml` that uses
+`base: make_base` or `base: script_base` (or explicit steps), with
+`groups: [sanity, <name>]`.
 
-**Output is part of the contract.** Tests compare exact output (titles,
-`CC`/`LD` lines, blank lines). Any change to printed messages requires updating
-the matching `expected_output.txt` files. Test C code must compile without
-warnings with both gcc and clang (`002_binaries` builds with `-Wall -Werror`).
+**Output is part of the contract.** Many tests compare the exact stdout
+(titles, `CC`/`LD` lines, warnings, blank lines). Any change to printed
+messages requires updating the matching `expected_output.txt` files and
+`expected_stdout` entries in `test/xeet.yaml`. Test C code must compile without
+warnings with both gcc and clang (`100_binaries` builds with `-Wall -Werror`).
 
 ## Git conventions
 
@@ -155,4 +165,4 @@ warnings with both gcc and clang (`002_binaries` builds with `-Wall -Werror`).
   `sbs: warn on parallel rebuild` followed by `test: warn on parallel rebuild`).
 - Commits are signed off (`Signed-off-by:`), and the body explains why the
   change was made.
-- Build output (`obj/`, `lib/`) is git-ignored.
+- Build output (`obj/`, `lib/`, `test/xeet.out/`) is git-ignored.
