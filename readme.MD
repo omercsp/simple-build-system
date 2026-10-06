@@ -1,14 +1,14 @@
 [![Sanity](https://github.com/omercsp/simple-build-system/actions/workflows/sanity.yml/badge.svg?branch=master)](https://github.com/omercsp/simple-build-system/actions/workflows/sanity.yml)
 
 # Simple build system
-SBS is a lightweight build system for C/C++ projects using GNU make and either GNU compilers (gcc/g++) or LLVM compilers (clang/clang++). It is intended for users who want an easy-to-install and easy-to-configure build system that doesn't require the user to write complex makefiles, has minimal dependencies and doesn't add steps to the build process. SBS strives for simplicity and ease of use, making most of the build settings a matter of simple configuration, sparing the coder the need to write Makefile rules and, for the most part, even to understand how Makefiles work.
+SBS is a lightweight build system for C/C++ projects using GNU Make and either GNU compilers (`gcc`/`g++`) or LLVM compilers (`clang`/`clang++`). It is intended for users who want an easy-to-install, easy-to-configure build system that doesn't require writing complex Makefiles, has minimal dependencies and doesn't add extra generation steps to the build process. SBS strives for simplicity and ease of use, turning most build settings into straightforward configuration and sparing the coder the need to write Makefile rules—or, for the most part, even to understand how Makefiles work.
 
 Partial list of SBS features:
 - Simple compilation and linking settings
-- Build flavors (Debug/Release)
-- Automatic setup of source files dependencies
-- Multi-folder project support, with full control over build order
-- Separation of source and build outputs
+- Build flavors (Debug/Release and custom configurations)
+- Automatic header dependency tracking
+- Multi-folder project support, with full control over parallel and sequential build order
+- Clean separation of sources and build outputs
 
 # Table of Contents
   - [Target systems](#target-systems)
@@ -18,6 +18,7 @@ Partial list of SBS features:
   - [SBS basics](#sbs-basics)
     - [Modules](#modules)
     - [Build output and artifacts](#build-output-and-artifacts)
+    - [Building and cleaning](#building-and-cleaning)
   - [Build configuration](#build-configuration)
     - [Name](#name)
     - [Binary artifact type](#binary-artifact-type)
@@ -43,27 +44,31 @@ Partial list of SBS features:
     - [Link settings](#link-settings)
       - [Linking with other libraries](#linking-with-other-libraries)
       - [Libraries search path](#libraries-search-path)
+      - [External objects and extra link dependencies](#external-objects-and-extra-link-dependencies)
       - [Overriding all link flags](#overriding-all-link-flags)
   - [Sub-modules](#sub-modules)
     - [Sub-modules build order](#sub-modules-build-order)
     - [Example](#example)
   - [Invocation and Makefiles naming](#invocation-and-makefiles-naming)
-  - [SBS debugging](#sbs-debugging)
+  - [SBS debugging and output control](#sbs-debugging-and-output-control)
+    - [Checking SBS version](#checking-sbs-version)
     - [Variables dump](#variables-dump)
     - [Verbose output](#verbose-output)
+    - [Suppressing messages](#suppressing-messages)
   - [Misc](#misc)
-    - [Pre-build and post-build steps](#pre-build-and-post-build-steps)
+    - [Pre-build, post-build, clean hooks and external dependencies](#pre-build-post-build-clean-hooks-and-external-dependencies)
+      - [Steps execution order](#steps-execution-order)
     - [Inclusion of `module.inc.mk` in a complex project structure](#inclusion-of-moduleincmk-in-a-complex-project-structure)
 
 
 # Target systems
-SBS was built specifically for Linux, which is the only platform on which SBS is verified for. However, although not officially supported, SBS is likely useable in any GNU based system.
+SBS was built specifically for Linux, which is the only platform on which SBS is officially verified. That said, although not officially supported, SBS is likely usable on any GNU-based system.
 
 # Dependencies
-SBS assumes GNU Make and either the GCC or Clang suite are installed.It also relies on Bash but does not require any additional packages or tools.
+SBS assumes GNU Make, Bash, standard coreutils, and either the GCC or Clang compiler suite (including `ar` for static libraries, plus `tput` for variable dumps) are installed. No other packages or external tools are required.
 
 # Installation
-Using SBS requires copying a single file: `module.inc.mk`. From that point, it's a matter of configuring the build by writing simple Makefiles.
+Using SBS requires copying a single file: `module.inc.mk`. From that point on, it's just a matter of configuring your build by writing small, simple Makefiles.
 
 # Quick start example
 In a folder named `project`, create a file named `main.c`. Here's a small example for you to paste:
@@ -79,13 +84,13 @@ int main(int argc, char **argv)
 ```
 Place the `module.inc.mk` file in the `project` folder.
 
-Now it's time to tell SBS what to build and how. In order to do so, add a `Makefile` file to the same directory. Don't worry, it's going to be much smaller and much simpler than your usual Makefile. No rules are required, only basic settings to guide SBS. Only 3 lines are needed:
+Now it's time to tell SBS what to build and how. Add a `Makefile` to the same directory. Don't worry—it's going to be much smaller and much simpler than your usual Makefile. No rules are required, only basic settings to guide SBS. Just 3 lines are needed:
 
 1. The name of the binary we want to build
-2. List of source files to compile and link, in our example, a single source file - `main.c`
-3. Inclusion of the module.inc.mk file placed in the directory during the installation phase.
+2. The list of source files to compile and link—in our example, a single source file, `main.c`
+3. Inclusion of the `module.inc.mk` file placed in the directory during installation
 
-Here's how such a Makefile will look:
+Here's how such a Makefile looks:
 ```makefile
 MODULE_NAME := my_prog
 MODULE_SRCS := main.c
@@ -94,7 +99,7 @@ include module.inc.mk
 ```
 That's it! The build setup is complete, and you are ready to build the project and run the executable.
 
-First, let's build the project by running make. If there are no compilation errors, the output should look something like this:
+First, let's build the project by running `make`. If there are no compilation errors, the output should look like this:
 ```bash
 project $ make
 Building 'my_prog'
@@ -103,7 +108,7 @@ LD	my_prog
 project $
 ```
 
-Now it's a good time to examine what happened in the project directory. Listing its content will reveal some changes:
+Now is a good time to examine what happened in the project directory. Listing its contents reveals a few new files:
 ```bash
 project $ tree
 .
@@ -119,43 +124,47 @@ project $ tree
 2 directories, 6 files
 ```
 
-A new directory named `obj` was created in the project directory. All binary outputs are placed in that folder, including `my_prog`, the build executable. The additional `dbg` folder indicates a debug flavor was used. This is the default SBS behavior, and can be configured. The `*.d` files in the build output are dependency files, to force source files compilations in case a header dependency has changed. Don't worry if you are unfamiliar with dependency files.
+A new directory named `obj` was created in the project directory. All build outputs are placed under that folder, including `my_prog`, the built executable. The `dbg` subfolder indicates that the debug flavor was used—this is the default SBS behavior and can be configured. The `*.d` files are compiler-generated dependency files that ensure source files are recompiled whenever an included header changes. Don't worry if you are unfamiliar with dependency files; SBS handles them behind the scenes.
 
 To run your program, invoke `obj/dbg/my_prog` from the project directory:
 
-```
+```bash
 project $ obj/dbg/my_prog
 Simple-Build-System hello world!
 project $
 ```
 
-And that concludes the very basic usage of SBS.
-Browse the SBS git repository test folder for more advanced examples.
+And that concludes the basic usage of SBS.
+Browse the `test/` folder in the SBS git repository for more advanced examples.
 
 # SBS basics
 ## Modules
-In SBS terms, a module is a group of source files built by the same Makefile and (possibly) linked to a single binary referred to as an artifact. At its most simple and common form, a module contains source files residing in a single folder with a SBS Makefile. More complicated setups can place source files in multiple folders. Each module can have sub-modules to be build before, during and after the module build, as well as pre/post build steps.
+In SBS terms, a module is a unit configured by a single Makefile that compiles a group of source files (if any) into a single binary output—referred to as an *artifact*—and/or coordinates sub-modules. In its simplest and most common form, a module consists of source files sitting in one folder alongside an SBS Makefile. More advanced setups can pull in source files from multiple folders, build sub-modules before, alongside, or after the current module, and run custom pre/post build and clean steps.
 
 ## Build output and artifacts
-A build produces object files, dependency files and linked binaries. Usually, the user is mainly concerned about the latter. SBS refers to binary outputs as `artifacts`.
+A build produces object files, header dependency files, and linked binaries. Usually you mainly care about the linked binary; SBS refers to these final binary outputs as `artifacts`.
+
+## Building and cleaning
+Every SBS Makefile automatically defines two standard Make targets:
+- `all` (the default target when running `make`) — builds the module, its sub-modules, and any configured build hooks. Parallel builds (`make -j` or `make -j<N>`) are supported out of the box.
+- `clean` (`make clean`) — removes the module's compiled object files, `.d` dependency files, and linked artifact for the active flavor, and recursively cleans all configured sub-modules.
 
 # Build configuration
-For a basic to intermediate use of SBS, no Makefile rules are needed and almost all SBS settings are defined using a GNU make `<SETTING> := <VALUE>` syntax, so it is better to think of SBS Makefiles as configuration files rather than traditional Makefiles.
+For basic to intermediate use of SBS, no Makefile rules are needed. Almost all SBS settings are defined using standard GNU Make `<SETTING> := <VALUE>` assignments, so it helps to think of SBS Makefiles as configuration files rather than traditional Makefiles.
 
-There are quite a few settings, allowing the user to control many aspects of the build. Guidelines and most common configuration settings are covered below. **For a full list of possible settings and their documentation, see the [Makefile.skel](Makefile.skel) file**.
+There are quite a few settings, giving you control over many aspects of the build. Guidelines and the most common settings are covered below. **For a complete reference of every setting and its documentation, see [Makefile.skel](Makefile.skel)**.
 
-Following the module's settings, the Makefile must include (using `include`) the `module.inc.mk` file. It is important the inclusion directive is *after* the modules' settings.
+After defining the module's settings, the Makefile must `include` the `module.inc.mk` file. Make sure the `include` directive comes *after* your `MODULE_*` settings.
 
-A minimal SBS Makefile will look like this:
+A minimal SBS Makefile looks like this:
 
 ```makefile
 include module.inc.mk
 ```
 
-Though such a Makefile will do absolutely nothing.
-A somewhat more advanced SBS Makefile might look like this:
+Granted, such a Makefile won't compile anything (aside from politely announcing `Building '<dir>'`), so let's look at a slightly richer one:
 
-````makefile
+```makefile
 include ../config.mk
 
 MODULE_NAME := mylibrary
@@ -167,183 +176,198 @@ MODULE_VERBOSE := 1
 MODULE_ARTIFACT_DIR := /path/to/another/folder
 
 include ../module.inc.mk
-````
+```
 
-Most of these settings are optional and used for specific needs. In the Makefile above example, the line `MODULE_CDEFS += MY_DEF=10` adds a pre-processor definition of `MY_DEF=10` to the build through a `-DMY_DEF=10` flag. The `MODULE_POST_SUB_MODULES := dynlib_tester` line defines that once this Makefile (module) is built, a `make -C dynlib_tester` is invoked.
+Most of these settings are optional and used only when needed. In the example above, `MODULE_CDEFS += MY_DEF=10` adds a preprocessor definition via `-DMY_DEF=10`, and `MODULE_POST_SUB_MODULES := mylibrary_tester` tells SBS to run `make -C mylibrary_tester` once `mylibrary` finishes building.
 
-Internally, SBS defines variables and make targets prefixed with `sbs` and `SBS`. When writing SBS makefiles, these prefixes should be avoided, as they might get overridden.
+Internally, SBS defines variables and Make targets prefixed with `sbs` and `SBS`. Avoid using these prefixes for your own variables and targets so nothing clashes.
 
-SBS defines many variables upon the inclusion of `module.inc.mk`, all can be used *after* the include directive. For example, `SBS_OBJS` lists all the module's object files. There are many such variables, which might be useful in some cases. To see all the internal variables, use `make sbs_dump_internals`. See the [debugging](#sbs-debugging) section for more details.
+Upon including `module.inc.mk`, SBS populates a set of internal `SBS_*` variables that you can read *after* the `include` line if needed—for example, `SBS_OBJS` holds the full list of the module's object files. To inspect all internal variables for a module, run `make sbs_dump_internals` (see [SBS debugging and output control](#sbs-debugging-and-output-control)).
 
 ---
 **NOTE**
 
-Some configuration settings details might look intimidating for the less experienced users. Yet for most of the configuration tasks, just getting them to work should be easy enough, even without understanding exactly what happens under the hood, so don't fret.
+Some configuration details might look intimidating if you haven't spent much time around build systems. For day-to-day tasks, getting things working is very straightforward even without knowing every detail under the hood—so don't fret.
 
 ---
 
 ## Name
-The module's name serves as the base name for the module linked output name. It is configured with the `MODULE_NAME` setting. The module's name is used for output. With no name set, SBS uses the directory base-name as the module name. So a nameless module that reside in `/dir0/dir1/dir2` will have the name `dir2`.
+The module's name serves as the base name for its linked artifact and is printed in build status titles. Configure it with `MODULE_NAME`. When `MODULE_NAME` is left unset, SBS uses the module directory's basename—so an unnamed module in `/dir0/dir1/dir2` gets the name `dir2`.
 
 ## Binary artifact type
-A module type defines the artifact type the build produces. SBS module supports 4 kinds of types: executables, dynamic libraries, static libraries and none. The build type is controlled with `MODULE_BIN_TYPE`.
+A module's binary type determines what kind of artifact the build produces. SBS supports 4 types—executables, shared libraries, static libraries, and none—controlled via `MODULE_BIN_TYPE`.
 
 ### Executable
-For an `exec` `MODULE_BIN_TYPE` value, SBS builds an executable. This is the default value if `MODULE_BIN_TYPE` is not set. `exec` binary type doesn't modify any build flags.
+With `MODULE_BIN_TYPE := exec` (the default when `MODULE_BIN_TYPE` is not set), SBS builds an executable named `<MODULE_NAME>`. The `exec` type does not add extra build flags.
 
 ### Shared library
-For a `shared` `MODULE_BIN_TYPE` value, SBS builds a shared library, where:
+With `MODULE_BIN_TYPE := shared`, SBS builds a shared library where:
 - Artifact file name is set to `lib<MODULE_NAME>.so`
-- Compilation flags are appended with `-fPIC`
+- Compilation flags are appended with `-fpic`
 - Link flags are appended with `-shared`
 
-Refer to the selected build suite documentation for further details.
+Refer to the selected compiler suite's documentation for further details.
 
 ### Static library
-For a `static` `MODULE_BIN_TYPE` value, SBS builds a static library, where:
+With `MODULE_BIN_TYPE := static`, SBS builds a static archive where:
 - Artifact file name is set to `lib<MODULE_NAME>.a`
-- Link command is `ar` based - `ar -rsc`.
+- Archive command uses `ar -rsc` (or `ar -rscv` when `MODULE_VERBOSE` is `1`)
 
 Refer to `ar` documentation for further details.
 
 ### None
-For a `none` `MODULE_BIN_TYPE` value, SBS doesn't build any artifact. It compiles all the source files in the `MODULE_SRCS` list, but does not link them. This module type setting doesn't affect any build flags.
+With `MODULE_BIN_TYPE := none`, SBS compiles all source files in `MODULE_SRCS` into object files without linking an artifact. This is handy when compiling shared object collections consumed by other modules (see [`MODULE_EXTERN_OBJS`](#external-objects-and-extra-link-dependencies)), and does not add extra build flags.
 
 ## Source files
-A module's source files are defined with `MODULE_SRCS`. It's a space separated list of files to be compiled. All source files must have a valid C or C++ suffix (e.g. `c`, `C`, `cpp`, `cxx`, etc.). See the [source file suffixes](#source-file-suffixes) section for more details about source files suffixes.
+A module's source files are listed in `MODULE_SRCS` as a space-separated list of paths. Every source file must carry a recognized C or C++ suffix (such as `c`, `C`, `cpp`, `cxx`, etc.; see [Source file suffixes](#source-file-suffixes)).
 
-Source files can reside anywhere. Their corresponding object files are always created inside the module's own `obj` directory, so a source file can be compiled multiple times by different modules, possibly with different compilation flags, and different objects will be created on each module.
+Source files can reside inside the module directory or anywhere else on disk. Their corresponding object files are always placed under the module's own `obj/<FLAVOR>` directory, so the same source file can safely be compiled by multiple modules—even with different flags—without colliding.
 
 ### White space in source names and paths
-Due to GNU Make limitations, SBS doesn't support source files with names or paths that contain white spaces.
+Due to GNU Make limitations, SBS does not support source file names or paths containing whitespace.
 
 ## Build flavors
-Flavors are used to distinguish between different builds and their corresponding artifacts. Flavors are defined with `MODULE_FLAV` setting. With the exception of [SBS internal flavors](#sbs-internal-flavors), flavors only determine the module output directory. For a `MODULE_FLAV := myflav` entry, SBS will use `obj/myflav`, relative to the module directory, as the output directory. It is up to the user to put meaning into the flavor using different build options, and distinguishing it from other flavors.
+Flavors distinguish between different build configurations and keep their outputs separate. Set the active flavor with `MODULE_FLAV`. Aside from [SBS internal flavors](#sbs-internal-flavors), a flavor simply selects the output subdirectory: `MODULE_FLAV := myflav` places build outputs under `obj/myflav` inside the module directory, leaving you free to attach whatever flags you want to that flavor.
 
-All SBS modules must have a flavor. If no flavor is set, SBS defaults to the `dbg` flavor (see below).
+Every SBS build uses a single-word flavor name. If `MODULE_FLAV` is not set, SBS defaults to `dbg` (see below).
 
 ---
 **NOTE**
 
-The idea of flavors, or 'build configurations', as they are called in other build systems, isn't unique to SBS and it is beyond the scope of this guide to explain how to manage them. Common approaches can be based on different project config files for each flavor controlled by renames or soft links, or a common config file branching internally according to an environment variable. To get things started, SBS default internal flavors should be sufficient for most cases.
+The concept of flavors—or "build configurations", as other tools call them—isn't unique to SBS, and there are plenty of ways to organize them: per-flavor config files selected by symlinks, a shared `config.mk` branching on `MODULE_FLAV`, or passing `MODULE_FLAV=rel` in the environment or on the `make` command line. To get started, SBS's built-in flavors cover the vast majority of projects.
 
 ---
 
 ### SBS internal flavors
-SBS provides two internal flavors for debug and release. If the user sets the flavor type to either `dbg` or `rel` SBS will slightly modify the compilation flags with popular relevant settings:
-- Debug (`dbg`) - `-g -O0 -DDEBUG=1 -D__DEBUG__=1`
-- Release (`rel`) - `-O3`
+SBS provides two built-in flavors—debug and release—that automatically add standard compiler flags:
+- Debug (`dbg`) — `-g -O0 -DDEBUG=1 -D__DEBUG__=1`
+- Release (`rel`) — `-O3`
 
-If you are unfamiliar with these compile options and their meaning, refer the compiler's documentation.
+If you are unfamiliar with these compiler options, refer to your compiler's documentation.
 
-To prevent SBS from adding any default flags to the build options (e.g., if you want full control over optimization levels), set `MODULE_USE_DEF_FLAV` to `0`.
+To use the `dbg` or `rel` flavor names *without* having SBS inject those default flags (for instance, when managing optimization flags yourself), set `MODULE_USE_DEF_FLAV := 0`.
 
 ## Build output
-A module build outputs up to 3 types of files
+A module build produces up to 3 kinds of files:
 
-1. Object files
-2. The target artifact (the executable or library)
-3. Dependency files (See [Header dependencies](#header-dependencies))
+1. Object files (`*.o`)
+2. The target artifact (executable or library)
+3. Dependency files (`*.d`; see [Header dependencies](#header-dependencies))
 
-By default, all output files reside in `<MODULE_PATH>/obj/<FLAVOR>`, where flavor is determined by `MODULE_FLAV`. The artifact location can be set to any location by setting `MODULE_ARTIFACT_DIR`. `MODULE_ARTIFACT_DIR` is treated 'as is', and is relative to the current working directory. If it is an absolute path, the absolute path is the artifact directory.
+By default, all outputs live under `<MODULE_PATH>/obj/<FLAVOR>`. You can redirect the linked artifact to another folder with `MODULE_ARTIFACT_DIR`. By default, `MODULE_ARTIFACT_DIR` is used as given (relative to the module directory, or as an absolute path).
 
-However, if `MODULE_ARTIFACT_DIR_REL` is set to `1`, SBS will treat artifact directory set by `MODULE_ARTIFACT_DIR`, as a path relative to the project root directory (i.e. Where `module.inc.mk` resides in). This can be useful for settting a multi module project where binaries are to be placed in single known location, like a project level `lib` directory where other binaries can link with.
+If you set `MODULE_ARTIFACT_DIR_REL := 1`, SBS instead interprets `MODULE_ARTIFACT_DIR` relative to the project root directory (the directory containing `module.inc.mk`). This is especially convenient in multi-module projects that collect shared or static libraries into a single top-level `lib/<FLAVOR>` folder for other modules to link against.
 
 ## Compilers suite
-SBS supports GCC and Clang as compilers suites. By default, SBS uses GCC (`gcc`) as its compiler suite. To change this behavior, set the `MODULE_CSUITE` setting value to `clang`.
+SBS supports both GCC and Clang. By default, SBS uses GCC (`gcc`/`g++`). Set `MODULE_CSUITE := clang` to build and link with Clang (`clang`/`clang++`).
 
 ## Source file suffixes
-SBS compiles a given source file as a C or C++ file according to its file extension:
-1. Default C suffixes are `c` and `C`. Modifiable with the `MODULE_C_SUFFIXES` setting.
-2. Default C++ suffixes are `cpp`, `cxx`, `cc`, `CC`, `CXX` and `CPP`. Modifiable with the `MODULE_CXX_SUFFIXES` setting.
+SBS decides whether to compile a source file as C or C++ from its file extension:
+1. Default C suffixes: `c` and `C` (configurable via `MODULE_C_SUFFIXES`).
+2. Default C++ suffixes: `cpp`, `cxx`, `cc`, `CC`, `CXX` and `CPP` (configurable via `MODULE_CXX_SUFFIXES`).
 
-Setting either `MODULE_C_SUFFIXES` or `MODULE_CXX_SUFFIXES` overrides the default C or C++ source suffixes. Ensure that all possible C or C++ source file suffixes for the module are included.
+Setting `MODULE_C_SUFFIXES` or `MODULE_CXX_SUFFIXES` replaces the default suffix list for that language, so be sure to include every suffix used by the module's sources.
 
 ## Linker
-By default, linkage tool is deduced by SBS according to the list of source files: If a C++ file is found among the list of source files, SBS will default to C++ linker, otherwise the C linker is used. Most of the time, allowing SBS to choose the linker will generate the desired behavior, but SBS allows the user to explicitly choose a linker with the `MODULE_LD` setting.
+By default, SBS picks the linker driver automatically from `MODULE_SRCS`: if any source file has a C++ suffix, the C++ compiler driver (`g++` or `clang++`) links the artifact; otherwise the C compiler driver (`gcc` or `clang`) is used. That does the right thing almost all the time, and when you need something specific you can override the linker tool explicitly with `MODULE_LD`.
 
 ## Compilation settings
-SBS provides a `MODULE_CFLAGS` setting to add any compilation flags. All compilation flags can be controlled with this setting alone. The content of `MODULE_CFLAGS` is appended to any of the module's object compilation command.
+`MODULE_CFLAGS` lets you append arbitrary flags to every object compilation command in the module.
 
-SBS also provides dedicated settings for the more common compilation configuration options - header search directories, pre-processor definition, compiler warnings and a few other. These are usually easier to write and maintain than putting all the compilation settings inside `MODULE_CFLAGS` and should generally be preferred over the general `MODULE_CFLAGS`, but it is up to the user to decide how to configure the build. See below for possible dedicated compilation settings.
+For common options—header search paths, preprocessor macros, warnings, pthreads, and dependency generation—SBS also provides dedicated settings. Preferring the dedicated settings usually keeps Makefiles cleaner and easier to read than stuffing everything into `MODULE_CFLAGS`, though either style works.
 
 ### Headers search path (include directories)
-Search path for headers can be appended to the module's compilation commands by setting `MODULE_INCLUDE_DIRS`. It's space separated lists of directories, where each entry `<DIR>` yields a `-I<DIR>` flag in the compilation command.
+Add header search directories with `MODULE_INCLUDE_DIRS` (paths used as written) and `MODULE_PROJECT_INCLUDE_DIRS` (paths relative to the project root directory where `module.inc.mk` lives). Both accept a space-separated list of directories, turning each `<DIR>` into `-I<DIR>` (or `-I<PROJECT_ROOT>/<DIR>`).
 
-The following example yields a `-Isome_dir/include -Iother_dir/include` in the module's objects compile command:
+For example:
 ```makefile
 MODULE_INCLUDE_DIRS := some_dir/include other_dir/include
+MODULE_PROJECT_INCLUDE_DIRS := common/include
 ```
-### Preprocessor definitions
-Preprocessor definitions can be added to the module's compilation with the `MODULE_CDEFS` setting. It's space separated lists of definitions, where each entry `<DEF>` in the setting yields a `-D<DEF>` flag in the compilation command.
+yields `-Isome_dir/include -Iother_dir/include -I<PROJECT_ROOT>/common/include` in the compilation command.
 
-The following example yields a `-D_GNU_SOURCE -DUSE_LOG=0` in the module's objects compile command:
+### Preprocessor definitions
+Add preprocessor macros with `MODULE_CDEFS`, a space-separated list where each `<DEF>` entry yields `-D<DEF>`:
+
 ```makefile
 MODULE_CDEFS := _GNU_SOURCE USE_LOG=0
 ```
-### Compiler warnings
-Compiler warnings are controlled with the `MODULE_CWARNS` setting. It's space separated lists of warnings, where each entry `<WARN>` in the setting yields a `-W<WARN>` flag in the compilation command. So a setting of
+yields `-D_GNU_SOURCE -DUSE_LOG=0`.
 
-The following setting yields a `-Wno-import -Wformat` in the module's object compile command:
+### Compiler warnings
+Control compiler warnings with `MODULE_CWARNS`, a space-separated list where each `<WARN>` entry yields `-W<WARN>`:
+
 ```makefile
 MODULE_CWARNS := no-import format
 ```
+yields `-Wno-import -Wformat`.
+
 ### Pthread support
-GCC and clang provide a specific pthread support using a `-pthread` flag on both compile and link commands. SBS provides a convenience wrapper around this setting with the `MODULE_USE_PTHREAD` setting. Setting it to 1, will add the `-pthread` to the compile and link commands.
+Both GCC and Clang enable POSIX threads via `-pthread` during compilation and linking. Setting `MODULE_USE_PTHREAD := 1` adds `-pthread` to the module's compilation flags and (for executables and shared libraries) linking flags.
 
 ### Header dependencies
-By default, SBS adds compilation flags for header files dependencies generation (`.d`, files) for better build behavior on headers modification. Unchanged, compilation flags are appended with `-MMD -MP`. This behavior can be turned off by setting `MODULE_DEP_FLAGS` value to `0`.
+By default, SBS passes `-MMD -MP` to the compiler and includes the resulting `.d` files so editing a header recompiles the affected sources automatically. Set `MODULE_DEP_FLAGS := 0` to disable dependency file generation.
 
-For more details about headers dependencies generation, consult the compiler's documentation.
+Consult your compiler's documentation for more details on `-MMD -MP`.
 
 ### Overriding all compilation flags
-SBS provides a `MODULE_CFLAGS_OVERRIDE` setting to completely override all settings of the compilation, either defined by the user or appended by SBS itself. If you find yourself using this setting extensively, you are probably either misusing SBS or should look for a better suited build system.
+`MODULE_CFLAGS_OVERRIDE` replaces *all* compilation flags—both user settings (`MODULE_CFLAGS`, `MODULE_CDEFS`, `MODULE_CWARNS`, include dirs, `-pthread`, `-MMD -MP`) and flavor defaults. If you find yourself reaching for this setting often, you are probably either fighting SBS or in need of a more specialized build system.
 
 ## Link settings
-As with compilation, SBS provides a `MODULE_LDFLAGS` setting to add any flag to the linker. The content of `MODULE_LDFLAGS` is appended to any of the module's link command.
+Just like `MODULE_CFLAGS` for compilation, `MODULE_LDFLAGS` appends arbitrary flags to the module's link command.
 
-SBS also provides a couple of link flags settings for the more common link configuration options - libraries to link against and library search directories. These are usually easier to write and maintain than putting all the link flags inside `MODULE_LDFLAGS`, and should generally be preferred over the general `MODULE_LDFLAGS`, but it is up to the user to decide how to configure the build. See below for possible dedicated link settings.
+SBS also offers dedicated settings for linking libraries, library search paths, external object files, and extra link prerequisites.
 
 ### Linking with other libraries
-Libraries to link against can be set with `MODULE_LIBS`. It's space separated lists of libraries, where each entry `<LIB>` yields a `-l<LIB>` flag in the link command.
+Specify libraries to link against with `MODULE_LIBS`, a space-separated list where each `<LIB>` entry yields `-l<LIB>`:
 
-The following setting yields a `-lm -luuid` in the module's artifact link command:
 ```makefile
 MODULE_LIBS := m uuid
 ```
-### Libraries search path
-Libraries search path can be set with `MODULE_LIB_DIRS`. It's space separated lists of directories, where each entry `<DIR>` yields a `-L<DIR>` flag in the link command.
+yields `-lm -luuid` at the end of the link command (placed after the module's object files so static library symbol resolution works as expected).
 
-The following setting yields a `-L/opt/external_project0 -L/opt/external_project1` in the module's artifact link command:
+### Libraries search path
+Add library search directories with `MODULE_LIB_DIRS` (paths used as written) and `MODULE_PROJECT_LIB_DIRS` (paths relative to the project root directory where `module.inc.mk` lives). Each `<DIR>` yields `-L<DIR>` (or `-L<PROJECT_ROOT>/<DIR>`):
 
 ```makefile
 MODULE_LIB_DIRS := /opt/external_project0 /opt/external_project1
+MODULE_PROJECT_LIB_DIRS := lib/$(MODULE_FLAV)
 ```
+
+### External objects and extra link dependencies
+Two additional settings help when wiring artifacts across custom build steps or `none`-type modules:
+- `MODULE_EXTERN_OBJS` — space-separated list of pre-built `.o` object files compiled outside this module. SBS links them into the module's artifact and treats them as link prerequisites, without compiling or cleaning them itself.
+- `MODULE_BIN_DEPS` — space-separated list of extra files or targets (for example, a linker script or a locally built library file) that should trigger relinking whenever they are updated.
+
 ### Overriding all link flags
-A `MODULE_LDFLAGS_OVERRIDE` setting can be used to completely override all linker flags, either defined by the user or those appended by SBS itself.
+`MODULE_LDFLAGS_OVERRIDE` replaces `MODULE_LDFLAGS` and SBS-generated linker flags (such as `-shared` and `-pthread`). Note that `MODULE_LIBS`, `MODULE_LIB_DIRS`, and `MODULE_PROJECT_LIB_DIRS` are *not* overridden—they are still appended after the object files.
 
 # Sub-modules
-Each module may define sub-modules. A sub-module is a directory with a valid Makefile in it. It doesn't have to be a SBS module by itself. A sub module can be built before, during or after the parent module. Sub-modules allow complex project folders and build hierarchies. SBS modules might serve as *pseudo* modules, with no sources to compile but with sub modules. Under the hood, sub modules are built by invoking `make -C`. SBS provides settings to define which and when sub modules are built.
+A module may declare sub-modules to organize multi-directory projects and build hierarchies. A sub-module is simply a directory containing a Makefile (it doesn't even have to use SBS itself) and is built under the hood via `make -C <DIR>` (and cleaned via `make -C <DIR> clean`). A module can also act as a *pseudo-module*—defining no `MODULE_SRCS` of its own and existing purely to orchestrate sub-modules.
 
-`MODULE_SUB_MODULES` - List of folders to be build along the current module.
-`MODULE_PRE_SUB_MODULES` - List of folders to be built before the current module.
-`MODULE_POST_SUB_MODULES` - List of folders to be after before the current module.
+SBS provides three settings to schedule sub-modules relative to the current module:
+- `MODULE_PRE_SUB_MODULES` — directories built *before* the current module and `MODULE_SUB_MODULES`.
+- `MODULE_SUB_MODULES` — directories built *alongside* the current module.
+- `MODULE_POST_SUB_MODULES` — directories built *after* the current module and `MODULE_SUB_MODULES`.
 
 ## Sub-modules build order
-Sub-modules defined by `MODULE_PRE_SUB_MODULES` are built first, followed by the current module. Next, sub-modules in `MODULE_SUB_MODULES` are built, and finally, those in `MODULE_POST_SUB_MODULES` are built.
+SBS wires sub-modules directly into Make's dependency graph in three stages:
+1. All sub-modules in `MODULE_PRE_SUB_MODULES`
+2. The current module's artifact together with all sub-modules in `MODULE_SUB_MODULES`
+3. All sub-modules in `MODULE_POST_SUB_MODULES`
 
-When executing a parallel build (i.e. With `make -j`), the major difference is with the parent module and its sub modules defined in `MODULE_SUB_MODULES`, as they are all built in parallel. Pre and post sub-modules are still built one by one according to the order they are defined (Each sub-module is still built in parallel internally).
+When running a parallel build (`make -j`), everything within the same stage runs concurrently: all `MODULE_PRE_SUB_MODULES` build in parallel, then—once every one of them finishes—the parent module and all `MODULE_SUB_MODULES` build in parallel, and finally all `MODULE_POST_SUB_MODULES` build in parallel. Without `-j`, Make visits targets in each stage one after another.
 
-To control the order of sub-modules within `MODULE_SUB_MODULES`, dependencies rules between the sub modules should be explicitly set. For example, if sub modules `sm0 sm1 sm2` are defined but `sm1` must be built before `sm0`, a dependency rule is due:
+To enforce an order *within* the same stage, add a regular Make prerequisite line between those sub-modules. For example, if `sm0`, `sm1`, and `sm2` are in `MODULE_SUB_MODULES` and `sm1` must finish before `sm0` starts:
 
-````makefile
+```makefile
 MODULE_SUB_MODULES := sm0 sm1 sm2
 
 sm0: sm1
-````
+```
 
 ## Example
-Given the following example:
+Given the following Makefile:
 
 ```makefile
 MODULE_SRCS := main.cpp
@@ -354,59 +378,75 @@ MODULE_POST_SUB_MODULES := post_order
 
 include module.inc.mk
 ```
-- Running make without parallel build, will build modules in this order:
+
+Running `make` sequentially (without `-j`) builds the targets stage by stage:
 1. `pre_order`
-2. `my_prog`
-3. `unordered0`
-4. `unordered0`
+2. `unordered0`
+3. `unordered1`
+4. `my_prog` (in the same middle stage as `unordered0` and `unordered1`, visited after them sequentially)
 5. `post_order`
 
-Running make over this Makefile with parallel build will build the current and regular sub-modules in parallel:
+Running `make -j` builds each stage in parallel:
 1. `pre_order`
-2. `my_prog` (current module), `unordered0` and `unordered1` are built in parallel
+2. `my_prog` (current module), `unordered0`, and `unordered1` concurrently
 3. `post_order`
 
 # Invocation and Makefiles naming
-As a general rule, SBS Makefiles should be simply named `Makefile`, where one Makefile exists in every module directory. Like other GNU-based systems, to run SBS the user should do either of the following:
-1. Enter the module's directory and run `make`
-2. Run `make -C <MODULE_DIR>`.
+By convention, name each module's file `Makefile` (one per module directory) and invoke builds in either of the usual GNU Make ways:
+1. Enter the module directory and run `make`
+2. Run `make -C <MODULE_DIR>` from anywhere
 
-Occasionally, one might want to have explicit Makefile names in a given directory, where builds are invoked using `make -f <FILENAME>`. SBS offers some support for this type of build command. A SBS Makefile can be named whatever and executed with a `make -f` command, but there are a few notes to consider:
-1. Sub-modules are always built using a default Makefile.
-2. While true for Makefile in general, it's still worth mentioning that more than one Makefile in the same directory (i.e. `Makefile.A` and `Makefile.B`) are hard to maintain and should be carefully written so they won't overwrite one another output. It is usually best avoided.
+If you ever need a custom filename invoked via `make -f <FILENAME>`, SBS supports that too, with two caveats worth keeping in mind:
+1. Sub-modules are always invoked with `make -C <SUBMODULE>`, which looks for a default `Makefile` in the sub-module directory.
+2. Keeping multiple Makefiles in the same directory (say, `Makefile.A` and `Makefile.B`) requires care so their object files and artifacts don't trample each other—usually separate module directories or flavors are a much happier path.
 
-# SBS debugging
-In the rare and unheard of case of a buggy build, SBS provides a couple of debugging mechanics:
+# SBS debugging and output control
+In the rare and unheard-of case of a buggy build, SBS ships with a few handy inspection and output controls.
+
+## Checking SBS version
+Run `make sbs_version` in any SBS module directory to print the version of `module.inc.mk` in use.
+
 ## Variables dump
-SBS auto defines a special `sbs_dump_internals` target that shows SBS internal variables generated after the `module.inc.mk` inclusion. This can be used to get some sight into the build process internals.
-All the variables shown by the `sbs_dump_internals` are available to use (if needed) *after* the inclusion of the `module.inc.mk` file.
+SBS defines diagnostic targets that print the active configuration and internal variables in a formatted table:
+- `sbs_dump_internals` — shows the internal `SBS_*` variables derived by `module.inc.mk` (all of which are also available to read in your Makefile *after* `include module.inc.mk`).
+- `sbs_dump_module_vars` — shows the module's basic `MODULE_*` compile and link settings.
+- `sbs_dump_module_submodules` — shows `MODULE_PRE_SUB_MODULES`, `MODULE_SUB_MODULES`, and `MODULE_POST_SUB_MODULES`.
+- `sbs_dump_module_build_steps` — shows `MODULE_PRE_BUILD`, `MODULE_POST_BUILD`, `MODULE_PRE_CLN`, and `MODULE_POST_CLN`.
+- `sbs_dump_module` — runs all three `sbs_dump_module_*` targets above.
+- `sbs_dump_all` — runs both `sbs_dump_module` and `sbs_dump_internals`.
 
-SBS also auto defines few targets to summarize the input received from the user (i.e. Defined by the user using `MODULE_<SETTIMG>`):
-1. `sbs_dump_module_vars` - Summary of the module's basic variables
-2. `sbs_dump_module_submodules` - Summary of the module's sub-modules variables
-3. `sbs_dump_module_build_steps` - Summary of the module's build steps (i.e. Pre and post build) variables.
+These dump targets are especially helpful when Makefiles include shared configuration files (a common pattern for flavors). Two optional variables refine what gets printed on the command line:
+- `SBS_FORCE_DBG=1` — by default, empty variables are omitted to keep output uncluttered; pass `SBS_FORCE_DBG=1` to list empty variables too (e.g. `make SBS_FORCE_DBG=1 sbs_dump_module_vars`).
+- `SBS_DBG_TERMS=<SUBSTR>` — filters output to variables whose name contains `<SUBSTR>` (e.g. `make SBS_DBG_TERMS=CFLAGS sbs_dump_all`).
 
-These targets variants are helpful when working projects where modules makefiles are generated or include other makefiles (as often happens when managing flavors). In the simple case of a self contained module, the target will just echo the module's own variables.
-
-By default, SBS only dumps non-empty variables. To show all variables regardless of there content, set `SBS_FORCE_DBG` to `1` on invoke. For example on `sbs_dump_module_vars`: `make SBS_FORCE_DBG=1 sbs_dump_module_vars`.
-A target named `sbs_dump_module` combines dump of all module's dump target
-A target named `sbs_dump_all` combines dump of all module's dump target and the SBS internal target.
 ## Verbose output
-Setting `MODULE_VERBOSE` to `1` will generate the full build and link commands instead of the easier on the eyes `CC <FILE>` and `LD <FILE>` messages. After setting `MODULE_VERBOSE` to `1` in the quick start example, the output might look like this:
+Setting `MODULE_VERBOSE := 1` (in the Makefile or on the `make` command line) prints the full compiler, linker, archiver, and `rm` commands instead of the compact `CC`/`CXX`/`LD`/`AR` lines. On the quick start example, `MODULE_VERBOSE=1` produces output along these lines:
 ```bash
-project $ make clean; make
+project $ make clean; make MODULE_VERBOSE=1
 Cleaning 'my_prog'
-rm -f /home/user/project/obj/dbg/main.c.o /home/user/project/obj/dbg/main.c.d /home/user/project/obj/dbg/my_prog
 Building 'my_prog'
 gcc -MMD -MP -g -O0 -DDEBUG=1 -D__DEBUG__=1 -c /home/user/project/main.c -o /home/user/project/obj/dbg/main.c.o
 gcc  -o /home/user/project/obj/dbg/my_prog /home/user/project/obj/dbg/main.c.o
 ```
 
-# Misc
-## Pre-build and post-build steps
-SBS defines `MODULE_PRE_BUILD` and `MODULE_POST_BUILD` for actions to be taken before and after a module's build. These settings should refer to valid Make targets. Thus, it requires writing Makefile rules.
+## Suppressing messages
+SBS prints status banners (`Building '<name>'`, `Cleaning '<name>'`, `Rebuilding '<name>'`) when entering a module. You can silence specific SBS messages by listing their IDs in `MODULE_MSG_SUPRESS` (space-separated, set in the Makefile, environment, or command line):
+- `build_title` — suppresses the `Building` / `Cleaning` / `Rebuilding` title lines.
 
-The following example adds a pre-build target that displays a message to the screen at the beginning of the build:
+```makefile
+MODULE_MSG_SUPRESS := build_title
+```
+
+# Misc
+## Pre-build, post-build, clean hooks and external dependencies
+When you need custom actions around a build or clean, SBS lets you hook your own Make targets into the dependency graph (this is the one place where you write standard Make rules yourself):
+- `MODULE_EXT_DEPS` — Make targets or files that the *entire* module build depends on. They finish before anything else starts, including `MODULE_PRE_BUILD`, sub-modules, and object compilation.
+- `MODULE_PRE_BUILD` — Make targets executed before the module and any of its sub-modules are built (after `MODULE_EXT_DEPS`).
+- `MODULE_POST_BUILD` — Make targets executed after the module and all of its sub-modules have finished building.
+- `MODULE_PRE_CLN` — Make targets executed before the module's artifact and sub-modules are cleaned.
+- `MODULE_POST_CLN` — Make targets executed after the module's artifact and sub-modules have been cleaned. *(Note: post-clean targets must never list `clean` itself as a prerequisite, as `clean` depends on them.)*
+
+For example, to print a banner before building a module:
 
 ```makefile
 MODULE_PRE_BUILD := display_message
@@ -415,13 +455,24 @@ display_message:
 	@echo "This is displayed at the beginning of the module's build"
 ```
 
-## Inclusion of `module.inc.mk` in a complex project structure
-SBS cannot determine the location of the `module.inc.mk` file relative to the current module. The user must set this path, and it may differ for each SBS Makefile.
+### Steps execution order
+Multiple targets may be listed in `MODULE_PRE_BUILD`, `MODULE_POST_BUILD`, `MODULE_PRE_CLN`, or `MODULE_POST_CLN`. SBS enforces the barrier between stages (all pre-steps finish before the main stage, and all post-steps wait for the main stage), while treating targets *within* the same list as independent—SBS does not impose an order based on list position.
 
-It's possible to mitigate this problem with external tools. For example, with git, it is a good idea to place the `module.inc.mk` next to the `.git` directory, and use git to determine this location, so the following snippet can be used throughout all the modules within a given project:
+Without `-j`, Make typically runs them in the order listed. Under a parallel build (`make -j`), targets in the same list may run concurrently. Whenever one hook target depends on another, declare that dependency explicitly:
 
 ```makefile
-PROJ_ROOT=$(shell git rev-parse --show-toplevel)
+MODULE_PRE_BUILD := gen_headers gen_tables
+
+gen_tables: gen_headers
+```
+
+## Inclusion of `module.inc.mk` in a complex project structure
+Because GNU Make evaluates `include` before SBS is loaded, SBS cannot automatically guess the path to `module.inc.mk`—each Makefile needs to point to it. Placing `module.inc.mk` at your project root is recommended, as SBS uses `module.inc.mk`'s directory as `<PROJECT_ROOT>` for `MODULE_PROJECT_INCLUDE_DIRS`, `MODULE_PROJECT_LIB_DIRS`, and `MODULE_ARTIFACT_DIR_REL`.
+
+External tools can save you from maintaining relative `../../module.inc.mk` paths across deeply nested folders. In a Git repository, for instance, placing `module.inc.mk` at the repository root lets every module in the tree use the exact same two lines:
+
+```makefile
+PROJ_ROOT := $(shell git rev-parse --show-toplevel)
 include $(PROJ_ROOT)/module.inc.mk
 ```
-Other tools and environments might provide alternative solutions.
+Other version-control systems or environment variables can be used in a similar spirit.

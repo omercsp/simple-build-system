@@ -1,196 +1,221 @@
-# Defines the basis of the binary name to be built, as well as the name used while SBS prints to
-# screen what is being built.
-# If the binary type is 'binary', the module artifact name will be 'MODULE_NAME'.
+# Defines the base name of the binary artifact to be built, as well as the module name printed by
+# SBS during builds and cleans.
+# If the binary type is 'exec', the module artifact name will be '<MODULE_NAME>'.
 # If the binary type is 'shared', the module artifact name will be 'lib<MODULE_NAME>.so'.
 # If the binary type is 'static', the module artifact name will be 'lib<MODULE_NAME>.a'.
-# See MODULE_BIN_TYPE for more details about binary types.  If no module name is given, the
+# See MODULE_BIN_TYPE for more details about binary types. If no module name is given, the
 # Makefile's directory basename is used instead.
 #MODULE_NAME :=
 
 # Sets the binary artifact type. 4 types are supported:
-# 1. 'exec' for executable
-# 2. 'shared' for shared objects library (a '.so' files)
-# 3. 'static' for static library (a '.a' file)
-# 4. 'none' for no artifact creation. This will only compile objects if such are defined, but no
-#    binary artifact is linked.
+# 1. 'exec' for an executable
+# 2. 'shared' for a shared object library (a '.so' file)
+# 3. 'static' for a static library (a '.a' file)
+# 4. 'none' for no artifact creation. This only compiles object files if sources are defined,
+#    without linking a binary artifact.
 # If no type is defined, SBS defaults to 'exec'.
-# If MODULE_BIN_TYPE is set to anything but the 4 allowed values, SBS issues an error and quit.
+# If MODULE_BIN_TYPE is set to anything other than the 4 allowed values, SBS issues an error and
+# quits.
 #MODULE_BIN_TYPE :=
 
-# Space separated list of source files to compile and link to create the module's artifact. Each
-# entry in the list represents a source file in the module's directory. Source files files are
-# expected to have a valid suffix.
-# See the MODULE_C_SUFFIXES and MODULE_CXX_SUFFIXES suffixes settings.
+# Space-separated list of source files to compile (and link, unless MODULE_BIN_TYPE is 'none') to
+# create the module's artifact. Source files may reside inside the module's directory or anywhere
+# else on the filesystem (paths containing whitespace are not supported). Every source file must
+# have a recognized C or C++ suffix.
+# See the MODULE_C_SUFFIXES and MODULE_CXX_SUFFIXES settings.
 #MODULE_SRCS :=
 
-# Flags to be added to source file compilation. When a dedicated setting is available, like
-# MODULE_INCLUDE_DIRS, it is usually recommended to prefer it over adding it here, as it clarifies
-# the Makefile structure and make it easier read and maintain. However It is possible to place all
-# compilation flags in this setting though.
-# Overridden by MODULE_CFLAGS_OVERRIDE
+# Flags to be added to source file compilation. When a dedicated setting is available, such as
+# MODULE_INCLUDE_DIRS, it is usually recommended to prefer it over adding raw flags here, as it
+# clarifies the Makefile structure and makes it easier to read and maintain. Still, it is possible
+# to place all compilation flags in this setting.
+# Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_CFLAGS :=
 
-# Space separated list of pre-processor definitions. Each <DEFINITION> token yields a -D<DEFINITION>
-# flag in the module's compilation command. So a value of 'DEF1 DEF2=xxx' adds '-DDEF1 -DDEF2=xxx'
+# Space-separated list of preprocessor definitions. Each <DEFINITION> token yields a -D<DEFINITION>
+# flag in the module's compilation command. For example, 'DEF1 DEF2=xxx' adds '-DDEF1 -DDEF2=xxx'
 # to the compilation flags.
-# Overridden by MODULE_CFLAGS_OVERRIDE
+# Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_CDEFS :=
 
-# Space separated list of compiler warnings settings. Each <WARN> token yields a -W<WARN> flag in the
-# module's compilation command. So a value of 'pedantic no-variadic-macros' adds '-Wpedantic
-# -Wno-variadic-macros' to the objects compilation command.
+# Space-separated list of compiler warning options. Each <WARN> token yields a -W<WARN> flag in the
+# module's compilation command. For example, 'pedantic no-variadic-macros' adds
+# '-Wpedantic -Wno-variadic-macros' to the object compilation command.
 # Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_CWARNS :=
 
-# Space separated list of directories to be searched for header files during preprocessing. Each
-# <DIR> token yields a '-I<DIR>' flag in the module's compilation command. So a value of
-# '/opt/package_1/include /home/user/package_1/include' adds '-I/opt/package_1/include
-# -I/home/user/package_2/include' to the objects compilation command.
-# Overridden by MODULE_CFLAGS_OVERRIDE
+# Space-separated list of directories to search for header files during preprocessing. Each <DIR>
+# token yields a '-I<DIR>' flag in the module's compilation command. For example,
+# '/opt/package_1/include /home/user/package_2/include' adds '-I/opt/package_1/include
+# -I/home/user/package_2/include' to the object compilation command.
+# Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_INCLUDE_DIRS :=
 
-# Same as MODULE_INCLUDE_DIRS, only that directories listed in this setting are relative to the
-# project root directory. Each <DIR> yields a '-I<PROJECT_ROOT>/<DIR>' flag in the module's
-# compilation command. Assuming the project root is at '/home/user/project', a value of 'include
-# subproject/include' adds '-I/home/user/project/include -I/home/user/project/subproject/include'
-# to the objects compilation command.
-# Overridden by MODULE_CFLAGS_OVERRIDE
+# Same as MODULE_INCLUDE_DIRS, except directories listed here are relative to the project root
+# directory (the directory where module.inc.mk resides). Each <DIR> token yields a
+# '-I<PROJECT_ROOT>/<DIR>' flag in the module's compilation command. Assuming the project root is
+# '/home/user/project', a value of 'include subproject/include' adds
+# '-I/home/user/project/include -I/home/user/project/subproject/include' to the compilation command.
+# Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_PROJECT_INCLUDE_DIRS :=
 
-# By default, SBS adds the '-MMD -MP' setting to the compilation flags, and includes generated
-# dependency file ('*.d') so header dependencies are handled correctly. To disable this behavior,
-# set this setting to 0. See GCC's documentation for more information about it's dependency flags.
-# Overridden by MODULE_CFLAGS_OVERRIDE
+# By default, SBS adds '-MMD -MP' to the compilation flags and includes the generated dependency
+# files ('*.d') so header changes trigger recompilation automatically. Set to 0 to disable this
+# behavior. Consult the compiler's documentation for more details about dependency generation flags.
+# Overridden by MODULE_CFLAGS_OVERRIDE.
 #MODULE_DEP_FLAGS :=
 
-# Overrides all compilation flags. If you find yourself using this setting extensively, you are
-# probably either misusing SBS or should look for a better suited build system.
+# Overrides all compilation flags (both user-defined and SBS-generated). If you find yourself using
+# this setting extensively, you are probably either misusing SBS or should look for a better-suited
+# build system.
 #MODULE_CFLAGS_OVERRIDE :=
 
-# Linking flags to be added to the module's linker command. When a dedicated setting is
-# available, like MODULE_PROJECT_LIB_DIRS for adding libraries search path directories, it is
-# usually recommended to prefer it over adding it here, as it clarifies the Makefile structure and
-# make it easier read and maintain. However it is possible to place all link flags in this setting.
-# Overridden by MODULE_LDFAGS_OVERRIDE
+# Linking flags to be added to the module's linker command. When a dedicated setting is available,
+# such as MODULE_PROJECT_LIB_DIRS for adding library search directories, it is usually recommended
+# to prefer it over adding raw flags here, as it clarifies the Makefile structure and makes it
+# easier to read and maintain. Still, it is possible to place custom link flags in this setting.
+# Overridden by MODULE_LDFLAGS_OVERRIDE.
 #MODULE_LDFLAGS :=
 
-# Space separated list of directories to be searched for libraries during linking. Each <DIR> token
-# yields a '-L<DIR>' in the module's linking command flags. So a value of '/opt/package_1/lib
-# /home/user/package_2/lib' adds '-L/opt/package_1/lib -L/home/user/package_2/lib' to the linking
-# command.
-# Overridden by MODULE_LDFLAGS_OVERRIDE
+# Space-separated list of directories to search for libraries during linking. Each <DIR> token
+# yields a '-L<DIR>' flag in the module's linking command. For example,
+# '/opt/package_1/lib /home/user/package_2/lib' adds '-L/opt/package_1/lib
+# -L/home/user/package_2/lib' to the linking command.
+# NOTE: this setting *ISN'T* overridden by MODULE_LDFLAGS_OVERRIDE; library search paths and
+# libraries are passed separately after the module's object files.
 #MODULE_LIB_DIRS :=
 
-# Same as MODULE_LIB_DIRS, only that directories are relative to the project root directory. Each
-# <DIR> token in the list is translated to -L<PROJECT_ROOT>/<DIR> in the module's linking command
-# flags. So assuming the project root is at '/home/user/project' setting this setting value to 'lib
-# subproject/lib' will generate a '-L/home/user/project/lib -L/home/user/project/subproject/lib'
-# string in the linking command.
-# Overridden by MODULE_LDFLAGS_OVERRIDE
+# Same as MODULE_LIB_DIRS, except directories listed here are relative to the project root directory
+# (the directory where module.inc.mk resides). Each <DIR> token yields a '-L<PROJECT_ROOT>/<DIR>'
+# flag in the module's linking command. Assuming the project root is '/home/user/project', setting
+# this value to 'lib subproject/lib' generates
+# '-L/home/user/project/lib -L/home/user/project/subproject/lib' in the linking command.
+# NOTE: this setting *ISN'T* overridden by MODULE_LDFLAGS_OVERRIDE.
 #MODULE_PROJECT_LIB_DIRS :=
 
-# List of libraries to be link against the module's artifact. Each <LIB> token yields a '-l<LIB>'
-# flags in the module's linking command flags. For example setting this setting value to  'm mylib'
-# translates to '-lm -lmylib' string in the linking command flags.
-# NOTE: this setting *ISN'T* overridden by MODULE_LDFLAGS_OVERRIDE, as libraries placement and order
-# has significance.
+# Space-separated list of libraries to be linked against the module's artifact. Each <LIB> token
+# yields a '-l<LIB>' flag in the module's linking command. For example, 'm mylib' translates to
+# '-lm -lmylib' in the linking command.
+# NOTE: this setting *ISN'T* overridden by MODULE_LDFLAGS_OVERRIDE, as library placement after
+# object files and relative library order are significant.
 #MODULE_LIBS :=
 
-# Sets the module's build type (flavor). Flavors sets the objects and default artifact output
-# directory. It is up to the user to put meaning into a given flavor. SBS does provide two
-# internal flavors for use:
-# 1. dbg - Sets "-g -O0 DEBUG=1 __DEBUG__=1" compilation flags.
-# 2. rel - Sets "-O3" compilation flag.
-# These flags are overridden by MODULE_CFLAGS_OVERRIDE
-# If no flavor is set, SBS defaults to 'dbg'
-# See also MODULE_USE_DEF_FLAV
+# Sets the module's build configuration (flavor). The flavor determines the object output directory
+# ('obj/<FLAVOR>') and the default artifact output directory. Beyond that, it is up to the user to
+# assign meaning to custom flavors. SBS provides two built-in flavors with default flags:
+# 1. dbg - Adds "-g -O0 -DDEBUG=1 -D__DEBUG__=1" compilation flags.
+# 2. rel - Adds "-O3" compilation flag.
+# These flags are overridden by MODULE_CFLAGS_OVERRIDE.
+# If no flavor is set, SBS defaults to 'dbg'.
+# See also MODULE_USE_DEF_FLAV.
 #MODULE_FLAV :=
 
-# Set to 0 to prevent 'dbg' and 'rel' flavor to set any compilation flags. Can be useful if one
-# wants to use these flavor names himself without SBS adding any flags.
-# Default is 1
+# Set to 0 to prevent the 'dbg' and 'rel' flavors from adding their default compilation flags.
+# Useful when you want to keep those flavor names while controlling optimization and debug flags
+# yourself.
+# Default is 1.
 #MODULE_USE_DEF_FLAV :=
 
-# Set this to 1 to add '-pthread' for both compilation flags and linking flags, so pthreads are
-# enabled in the build.
-# Overridden by MODULE_CFLAGS_OVERRIDE (for compilation)
-# Overridden by MODULE_LDFLAGS_OVERRIDE (for link)
+# Set to 1 to add '-pthread' to compilation flags and (for non-static binary types) linking flags,
+# enabling POSIX threads support in the build.
+# Overridden by MODULE_CFLAGS_OVERRIDE (for compilation).
+# Overridden by MODULE_LDFLAGS_OVERRIDE (for linking).
 #MODULE_USE_PTHREAD :=
 
-# Sets the module's final artifact output directory. Unless set, link targets are created in the
-# same directory as their object files. This setting has no meaning if MODULE_BIN_TYPE was set to
-# 'none'.
+# Sets the module's final artifact output directory. Unless set, linked artifacts are placed in the
+# same directory as their object files ('obj/<FLAVOR>'). This setting has no effect when
+# MODULE_BIN_TYPE is set to 'none'.
 #MODULE_ARTIFACT_DIR :=
 
-# Set to 1 if the MODULE_ARTIFACT_DIR should be treated as relative to the project's root directory.
-# If set MODULE_ARTIFACT_DIR is set to '/bin' and MODULE_ARTIFACT_DIR_REL is set to 0, the module
-# will try to link the target to '/bin'. Set to 1, the link target directory will be a
-# <PROJECT_ROOT>/bin. Default value is 0.
-# This setting has no meaning if MODULE_ARTIFACT_DIR is empty.
+# Set to 1 to treat MODULE_ARTIFACT_DIR as relative to the project root directory (where
+# module.inc.mk resides). For example, if MODULE_ARTIFACT_DIR is set to 'bin', setting
+# MODULE_ARTIFACT_DIR_REL to 0 places the artifact in 'bin' relative to the module directory,
+# whereas setting it to 1 places the artifact in '<PROJECT_ROOT>/bin'. Default is 0.
+# This setting has no effect when MODULE_ARTIFACT_DIR is empty.
 #MODULE_ARTIFACT_DIR_REL :=
 
-# Overrides other linking flags. If you find yourself using this setting extensively, you are
-# probably either misusing SBS or should look for a better suited build system.
+# Overrides MODULE_LDFLAGS and SBS-generated linker flags (such as '-shared' and '-pthread'). Note
+# that MODULE_LIB_DIRS, MODULE_PROJECT_LIB_DIRS and MODULE_LIBS still apply after the object files.
+# If you find yourself using this setting extensively, you are probably either misusing SBS or
+# should look for a better-suited build system.
 #MODULE_LDFLAGS_OVERRIDE :=
 
-# Space separated list of additional dependencies for target link. By default, the link target is
-# built if any objects or any makefiles are newer. If there's a and additional dependency the
-# developer wants to add, she can do it through this setting.
+# Space-separated list of additional prerequisites for linking the module's artifact. By default,
+# the artifact is relinked when any of its object files, external objects, or Makefiles are newer.
+# Extra files or targets that should trigger relinking can be listed here.
 #MODULE_BIN_DEPS :=
 
-# Space separated list objects files created outside of this module's scope and responsibility.
-# These module's artifact is linked against these objects, but doesn't build them or clean them.
-# Objects in this list are also added to the module's artifact dependencies.
+# Space-separated list of object files built outside of this module's scope and responsibility. The
+# module's artifact is linked against these objects and depends on them, while SBS neither compiles
+# nor cleans them as part of this module.
 #MODULE_EXTERN_OBJS :=
 
-# Space separated list of file suffixes that will be treated as C source files.
+# Space-separated list of file suffixes treated as C source files. Default is 'c C'. Setting this
+# replaces the default list.
 #MODULE_C_SUFFIXES :=
 
-# Space separated list of file suffixes that will be treated as C++ source files.
+# Space-separated list of file suffixes treated as C++ source files. Default is
+# 'cpp cxx cc CC CXX CPP'. Setting this replaces the default list.
 #MODULE_CXX_SUFFIXES :=
 
-# Sets the module's linking tool. If no tool is defined, SBS will set the linker according to the
-# source files list: If a C++ file is found among the list of source files, the C++ linker is used,
-# otherwise the C linker is used.
+# Sets the module's linking tool. If left unset, SBS selects the linker automatically from the
+# module's sources: if any source file has a C++ suffix, the C++ compiler driver is used to link;
+# otherwise the C compiler driver is used.
 #MODULE_LD :=
 
-# Sets the build suite to use. Possible values are 'gcc` and `clang`. SBS will use the appropriate C
-# and C++ compilers and linkers accordingly. Default is 'gcc'.
+# Sets the compiler suite to use. Allowed values are 'gcc' and 'clang'. SBS selects the matching C
+# and C++ compilers and default linkers accordingly. Default is 'gcc'.
 #MODULE_CSUITE :=
 
-# Space separated list of modules (directories) to build the current module. For each token <MODULE>
-# in the list, a 'make -C <MODULE>' is invoked. For parallel builds, (i.e. Using 'make -j'), sub
-# modules are built in parallel to current module.
+# Space-separated list of sub-module directories to build alongside the current module. Each entry
+# <MODULE> is built via 'make -C <MODULE>'. Under parallel builds ('make -j'), these sub-modules
+# and the current module's artifact are built concurrently.
 #MODULE_SUB_MODULES :=
 
-# String separated list of modules (directories) to be built before this module. For each token
-# <MODULE> in the list a 'make -C <MODULE>' is invoked.
+# Space-separated list of sub-module directories to build before the current module and
+# MODULE_SUB_MODULES. Each entry <MODULE> is built via 'make -C <MODULE>'. Under parallel builds
+# ('make -j'), sub-modules in this list are built concurrently with one another, and all of them
+# complete before the current module and MODULE_SUB_MODULES begin.
 #MODULE_PRE_SUB_MODULES :=
 
-# Space separated list of modules (directories) that are to be built after this module. For each
-# token <MODULE> in the list a 'make -C <MODULE>' is invoked.
+# Space-separated list of sub-module directories to build after the current module and
+# MODULE_SUB_MODULES finish. Each entry <MODULE> is built via 'make -C <MODULE>'. Under parallel
+# builds ('make -j'), sub-modules in this list are built concurrently with one another.
 #MODULE_POST_SUB_MODULES :=
 
-# Space separated list of make targets to run before the module and it's sub module are built. For
-# any of the sub modules of this module. For each <TARGET> token in this list, a 'make <TARGET>' is
-# invoked.  It's the users responsibility to make sure targets on this list are valid.
+# Space-separated list of Make targets or files that the entire module build depends on. They are
+# completed before any other build step, including MODULE_PRE_BUILD targets, sub-modules and the
+# module's artifact. It is the user's responsibility to ensure entries in this list are valid.
+#MODULE_EXT_DEPS :=
+
+# Space-separated list of Make targets to run before the module and any of its sub-modules are
+# built (and after MODULE_EXT_DEPS). Targets in this list are added as prerequisites in the build
+# graph, so under 'make -j' they may run concurrently unless ordered by explicit rules. It is the
+# user's responsibility to supply valid rules for these targets.
 #MODULE_PRE_BUILD :=
 
-# Space separated list of make targets to run after the module and it's sub module are built. For
-# each <TARGET> token in this list, a 'make <TARGET>' is invoked. It's the users responsibility to
-# make sure targets on this list are valid.
+# Space-separated list of Make targets to run after the module and all of its sub-modules are
+# built. Targets in this list are added as prerequisites of 'all' in the build graph, so under
+# 'make -j' they may run concurrently unless ordered by explicit rules. It is the user's
+# responsibility to supply valid rules for these targets.
 #MODULE_POST_BUILD :=
 
-# Space separated list of make targets to run before the module and it's sub module are cleaned. For
-# each <TARGET> token in this list, a 'make <TARGET>' is invoked. It's the users responsibility to
-# make sure targets on this list are valid.
+# Space-separated list of Make targets to run before the module's artifact and sub-modules are
+# cleaned. Targets in this list are added as prerequisites in the clean graph, so under 'make -j'
+# they may run concurrently unless ordered by explicit rules. It is the user's responsibility to
+# supply valid rules for these targets.
 #MODULE_PRE_CLN :=
 
-# Space separated list of make targets to run after the module and it's sub module are cleaned. For
-# each <TARGET> token in this list, a 'make <TARGET>' is invoked. It's the users responsibility to
-# make sure targets on this list are valid.
+# Space-separated list of Make targets to run after the module's artifact and sub-modules are
+# cleaned. Targets in this list are added as prerequisites of 'clean' (and must never depend on
+# 'clean' itself). Under 'make -j' they may run concurrently unless ordered by explicit rules. It
+# is the user's responsibility to supply valid rules for these targets.
 #MODULE_POST_CLN :=
 
-# Set this to 1 to show the full compile and link command SBS as running, with all the set and
-# derived flags.
+# Set to 1 to print the full compile, link, archive and clean commands SBS runs, with all configured
+# and derived flags, instead of the concise 'CC'/'CXX'/'LD'/'AR' summary lines.
 #MODULE_VERBOSE :=
+
+# Space-separated list of SBS message IDs to suppress. Possible IDs are:
+# 1. 'build_title' - The "Building '<NAME>'", "Cleaning '<NAME>'" and "Rebuilding '<NAME>'" titles.
+#MODULE_MSG_SUPRESS :=
