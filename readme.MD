@@ -205,7 +205,7 @@ With `MODULE_BIN_TYPE := exec` (the default when `MODULE_BIN_TYPE` is not set), 
 ### Shared library
 With `MODULE_BIN_TYPE := shared`, SBS builds a shared library where:
 - Artifact file name is set to `lib<MODULE_NAME>.so`
-- Compilation flags are appended with `-fpic`
+- Compilation flags are appended with `-fPIC`
 - Link flags are appended with `-shared`
 
 Refer to the selected compiler suite's documentation for further details.
