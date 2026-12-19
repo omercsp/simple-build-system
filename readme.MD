@@ -421,6 +421,8 @@ These dump targets are especially helpful when Makefiles include shared configur
 - `SBS_FORCE_DBG=1` — by default, empty variables are omitted to keep output uncluttered; pass `SBS_FORCE_DBG=1` to list empty variables too (e.g. `make SBS_FORCE_DBG=1 sbs_dump_module_vars`).
 - `SBS_DBG_TERMS=<SUBSTR>` — filters output to variables whose name contains `<SUBSTR>` (e.g. `make SBS_DBG_TERMS=CFLAGS sbs_dump_all`).
 
+Long multi-word values are automatically wrapped to fit the terminal width (`COLUMNS` overrides the detected width, defaulting to 80 columns in headless runs).
+
 ## Verbose output
 Setting `MODULE_VERBOSE := 1` (in the Makefile or on the `make` command line) prints the full compiler, linker, archiver, and `rm` commands instead of the compact `CC`/`CXX`/`LD`/`AR` lines. On the quick start example, `MODULE_VERBOSE=1` produces output along these lines:
 ```bash

@@ -417,7 +417,9 @@ define SbsDbgVar
 	VALUE="$($(1))"; \
 	if [[ -n $${VALUE} || $${SBS_FORCE_DBG} -eq 1 ]] && \
 	   [[ -z $${SBS_DBG_TERMS} || $${NAME} == *"$${SBS_DBG_TERMS}"* ]]; then \
-		if (( $${#VALUE} > $$(tput cols) -30 -5 )); then \
+		COLS=$${COLUMNS:-$$(tput cols 2>/dev/null)}; \
+		COLS=$${COLS:-80}; \
+		if (( $${#VALUE} > $${COLS} -30 -5 )); then \
 			read -ra elements <<< "$${VALUE}"; \
 			printf "%-30s%s\n" $${NAME}: "$${elements[0]}"; \
 			for (( i =1; i < $${#elements[@]}; i++ )); do \

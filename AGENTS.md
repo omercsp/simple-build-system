@@ -86,7 +86,8 @@ Read the file in full before changing it; it is ~500 lines. Key points:
 - **Debug targets**: `sbs_version`, `sbs_dump_module_vars`,
   `sbs_dump_module_submodules`, `sbs_dump_module_build_steps`,
   `sbs_dump_module`, `sbs_dump_internals`, `sbs_dump_all`
-  (`SBS_FORCE_DBG=1` shows empty variables, `SBS_DBG_TERMS=<str>` filters).
+  (`SBS_FORCE_DBG=1` shows empty variables, `SBS_DBG_TERMS=<str>` filters,
+  `COLUMNS` overrides terminal width and falls back to 80 when `TERM` is unset).
 - `SHELL` is `/usr/bin/bash`, so recipes may use bash features.
 
 ### Coding style for `module.inc.mk`
