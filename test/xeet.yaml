@@ -153,6 +153,43 @@ tests:
         cmd: make -j clean
       - base: settings.common_steps.hard_clean_step
 
+  - name: 009_invalid_settings
+    short_desc: Test parse-time validation errors for invalid module settings
+    groups: [sanity, invalid_settings]
+    run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make MODULE_CSUITE=bad_suite
+        allowed_rc: [2]
+        output_filters:
+          - from_str: '[^ \n]*module\.inc\.mk:[0-9]+:'
+            to_str: 'module.inc.mk:LINE:'
+            regex: true
+        expected_stdout: "module.inc.mk:LINE: *** Unknown compiler suite bad_suite.  Stop.\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make MODULE_BIN_TYPE=bad_type
+        allowed_rc: [2]
+        output_filters:
+          - from_str: '[^ \n]*module\.inc\.mk:[0-9]+:'
+            to_str: 'module.inc.mk:LINE:'
+            regex: true
+        expected_stdout: "module.inc.mk:LINE: *** Unknown module type bad_type.  Stop.\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: 'make "MODULE_FLAV=one two"'
+        allowed_rc: [2]
+        output_filters:
+          - from_str: '[^ \n]*module\.inc\.mk:[0-9]+:'
+            to_str: 'module.inc.mk:LINE:'
+            regex: true
+        expected_stdout: "module.inc.mk:LINE: *** Invalid flavor 'one two'.  Stop.\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make MODULE_USE_DEF_FLAV=2
+        allowed_rc: [2]
+        output_filters:
+          - from_str: '[^ \n]*module\.inc\.mk:[0-9]+:'
+            to_str: 'module.inc.mk:LINE:'
+            regex: true
+        expected_stdout: "module.inc.mk:LINE: *** Illegal default flavor options setting '2'.  Stop.\n"
+
   - name: 100_binaries
     base: make_base
     short_desc: Test binary artifact types and linking
