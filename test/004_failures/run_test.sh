@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
+set -euo pipefail
+
 here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 bad_makefile=Makefile.bad
 good_makefile=Makefile.good
 
-cd ${here} || exit 1
+_cleanup()
+{
+	rm -f "${here}/${bad_makefile}"
+}
+
+cd "${here}"
+trap _cleanup EXIT
 
 _run_failed_test()
 {
-	local good_str=$1
-	local bad_str=$2
+	local good_str=${1}
+	local bad_str=${2}
+	local rc=0
 
-	sed -e "s/${good_str}/${bad_str}/" ${good_makefile} > ${bad_makefile}
+	sed -e "s/${good_str}/${bad_str}/" "${good_makefile}" > "${bad_makefile}"
 
 	# Remove the compile and link messages, they are not relevant for this
 	# test and make reviewing harder
-	make -f ${bad_makefile} 2> /dev/null | \
-		sed -e "/^CC/d" -e "/^LD/d"
-	rc=${PIPESTATUS[0]}
+	make -f "${bad_makefile}" 2> /dev/null | \
+		sed -e "/^CC/d" -e "/^LD/d" || rc=${?}
 
 	if [[ ${rc} -eq 0 ]]; then
 		echo "Build succeeded, while it shouldn't"
-		exit ${rc}
-	else
-		echo "Build failed, (expected)"
+		exit 1
 	fi
-	echo ${rc}
+	echo "Build failed, (expected)"
+	echo "${rc}"
 	echo
 }
 
@@ -88,5 +95,3 @@ _run_failed_test "postbuild0 postbuild1"  "postbuild0 bad_step postbuild1"
 
 echo "Post build failure - end"
 _run_failed_test "postbuild1"  "postbuild1 bad_step"
-
-rm ${bad_makefile}

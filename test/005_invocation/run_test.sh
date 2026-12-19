@@ -1,48 +1,66 @@
 #!/usr/bin/env bash
-here=$(dirname $(readlink -f ${BASH_SOURCE[0]}))
-sharedlib_dir=${here}/sharedlib
-sharedlib_dir_obj=${sharedlib_dir}/obj
-flav=${MODULE_FLAV:-dbg}
-prog=${here}/obj/${flav}/$(basename ${here})
+set -euo pipefail
 
-export LD_LIBRARY_PATH=${here}/lib/${flav}
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+flav=${MODULE_FLAV:-dbg}
+prog="${here}/obj/${flav}/$(basename "${here}")"
+
+export LD_LIBRARY_PATH="${here}/lib/${flav}"
+
+_cleanup()
+{
+	rm -f "${here}/Makefile"
+}
+
+_clean_build()
+{
+	rm -rf "${here:?}/obj" "${here:?}/lib" "${here:?}/sharedlib/obj"
+}
 
 _run()
 {
-	local make="make --no-print-directory $1"
-	local print_suffix=$2
+	local extra_args=${1:-}
+	local print_suffix=${2:-}
+	local make_cmd=(make --no-print-directory)
+	local parsed_args=()
 
-	rm -rf ${here}/obj ${here}/lib
-	${make} > /dev/null
-	${prog} "Sanity ${print_suffix}"
+	if [[ -n ${extra_args} ]]; then
+		read -ra parsed_args <<< "${extra_args}"
+		make_cmd+=("${parsed_args[@]}")
+	fi
 
-	rm -rf ${here}/obj ${here}/lib
-	${make} -C . > /dev/null
-	${prog} "In project, but with -C ${print_suffix}"
+	_clean_build
+	"${make_cmd[@]}" > /dev/null
+	"${prog}" "Sanity ${print_suffix}"
 
-	cd ${here}/..
-	rm -rf ${here}/obj ${here}/lib
-	${make} -C ${here}  > /dev/null
-	${prog} "One directory out ${print_suffix}"
+	_clean_build
+	"${make_cmd[@]}" -C . > /dev/null
+	"${prog}" "In project, but with -C ${print_suffix}"
 
-	cd ${here}/../..
-	rm -rf ${here}/obj ${here}/lib
-	${make} -C ${here} > /dev/null
-	${prog} "Two directories out ${print_suffix}"
+	cd "${here}/.."
+	_clean_build
+	"${make_cmd[@]}" -C "${here}" > /dev/null
+	"${prog}" "One directory out ${print_suffix}"
 
+	cd "${here}/../.."
+	_clean_build
+	"${make_cmd[@]}" -C "${here}" > /dev/null
+	"${prog}" "Two directories out ${print_suffix}"
 
-	cd ${here}/sharedlib
-	rm -rf ${here}/obj ${here}/lib
-	${make} -C ${here} > /dev/null
-	${prog} "One directory in ${print_suffix}"
+	cd "${here}/sharedlib"
+	_clean_build
+	"${make_cmd[@]}" -C "${here}" > /dev/null
+	"${prog}" "One directory in ${print_suffix}"
 }
 
+trap _cleanup EXIT
+
 # Test 'make -C'
-cd ${here}
+cd "${here}"
 cp Makefile.base Makefile
 _run
 
-# Test 'make -C'
-cd ${here}
+# Test 'make -C -f'
+cd "${here}"
 rm Makefile
 _run "-f Makefile.base" "(using -f)"
