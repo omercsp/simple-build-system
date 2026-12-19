@@ -402,3 +402,53 @@ tests:
       - base: settings.common_steps.in_test_dir
         cmd: make clean
       - base: settings.common_steps.hard_clean_step
+
+  - name: 503_debug_dump
+    short_desc: Test SBS debug and version dump targets
+    groups: [sanity, debug_dump]
+    run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_version
+        expected_stdout: "SBS version 0.6.0a1\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_dump_module
+        use_os_env: false
+        env:
+          PATH: /usr/bin:/bin
+        output_behavior: split
+        expected_stderr: ""
+        expected_stdout: |+
+
+          Base Module Settings
+          ====================
+          MODULE_NAME:                  debug_dump_test
+          MODULE_SRCS:                  first_source.c second_source.c third_source.c
+          MODULE_CDEFS:                 ALPHA=1 BETA=2
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_dump_module
+        use_os_env: false
+        env:
+          PATH: /usr/bin:/bin
+          COLUMNS: "70"
+        output_behavior: split
+        expected_stderr: ""
+        expected_stdout: |+
+
+          Base Module Settings
+          ====================
+          MODULE_NAME:                  debug_dump_test
+          MODULE_SRCS:                  first_source.c
+                                        second_source.c
+                                        third_source.c
+          MODULE_CDEFS:                 ALPHA=1 BETA=2
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_dump_module SBS_DBG_TERMS=CDEFS
+        expected_stdout: "MODULE_CDEFS:                 ALPHA=1 BETA=2\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_dump_module_submodules SBS_FORCE_DBG=1
+        expected_stdout: "MODULE_PRE_SUB_MODULES:       \n\
+          MODULE_SUB_MODULES:           \n\
+          MODULE_POST_SUB_MODULES:      \n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make sbs_dump_internals SBS_DBG_TERMS=SBS_MODULE_NAME
+        expected_stdout: "SBS_MODULE_NAME:              debug_dump_test\n"
