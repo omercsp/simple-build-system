@@ -32,6 +32,10 @@ settings:
       output_behavior: split
       expected_stdout_file: '{test_dir}/expected_output.txt'
       expected_stderr: ""
+    hard_clean_step:
+      type: exec
+      cwd: '{test_dir}'
+      cmd: '{XEET_ROOT}/hard_clean.sh'
 
 resources:
   tutorial_dir:
@@ -59,19 +63,15 @@ tests:
     post_run:
       - base: settings.common_steps.make_matrix_step
         cmd: make -j clean
-        allowed_rc: "*"
+      - base: settings.common_steps.hard_clean_step
 
   - name: script_base
     abstract: true
     short_desc: Base test for script-based SBS tests
     run:
       - base: settings.common_steps.script_step
-        env:
-          FULL_TEST: "1"
     post_run:
-      - base: settings.common_steps.in_test_dir
-        cmd: make clean
-        allowed_rc: "*"
+      - base: settings.common_steps.hard_clean_step
 
   - name: 001_tutorial
     base: make_base
@@ -99,7 +99,6 @@ tests:
     post_run:
       - base: settings.common_steps.in_test_dir
         cmd: make clean
-        allowed_rc: "*"
 
   - name: 003_order
     base: script_base
@@ -249,7 +248,7 @@ tests:
     post_run:
       - base: settings.common_steps.in_test_dir
         cmd: make clean
-        allowed_rc: "*"
+      - base: settings.common_steps.hard_clean_step
 
   - name: 501_parallel_rebuild_warn
     short_desc: Test parallel rebuild warning and suppression
@@ -304,4 +303,4 @@ tests:
     post_run:
       - base: settings.common_steps.in_test_dir
         cmd: make clean
-        allowed_rc: "*"
+      - base: settings.common_steps.hard_clean_step

@@ -133,11 +133,13 @@ Test organization:
 
 - Numbering: `0xx` core build mechanics, `1xx` binary artifacts and linking,
   `5xx` output, verbosity and warnings.
-- `make_base` (abstract) runs `make -j clean`, `make -j` and `make -j clean`
-  over a matrix of `flavor: [dbg, rel]` x `csuite: [gcc, clang]`, passing
-  `MODULE_FLAV`/`MODULE_CSUITE` through the environment.
-- `script_base` (abstract) runs `./run_test.sh` in the test directory and
-  compares stdout with `expected_output.txt`. Stderr must be empty.
+- `make_base` (abstract) runs `make -j clean`, `make -j`, `make -j clean` and
+  `hard_clean.sh` over a matrix of `flavor: [dbg, rel]` x
+  `csuite: [gcc, clang]`, passing `MODULE_FLAV`/`MODULE_CSUITE` through the
+  environment.
+- `script_base` (abstract) runs `./run_test.sh` in the test directory, compares
+  stdout with `expected_output.txt` (stderr must be empty), and cleans up with
+  `hard_clean.sh`.
 - Reusable step templates live under `settings.common_steps` (with
   `env_inheritance: merge` and global `settings.exec_step.use_os_env: true`).
 - Tests that share a directory between matrix permutations use a resource pool
