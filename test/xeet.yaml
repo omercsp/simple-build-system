@@ -369,3 +369,36 @@ tests:
       - base: settings.common_steps.in_test_dir
         cmd: make clean
       - base: settings.common_steps.hard_clean_step
+
+  - name: 502_verbose
+    short_desc: Test MODULE_VERBOSE=1 full command output
+    groups: [sanity, verbose]
+    pre_run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make clean
+    run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make MODULE_VERBOSE=1 MODULE_CSUITE=gcc MODULE_FLAV=dbg
+        expected_stdout: "Building 'verbose_test'\n\
+          gcc -MMD -MP -g -O0 -DDEBUG=1 -D__DEBUG__=1 -c {test_dir}/main.c \
+          -o {test_dir}/obj/dbg/main.c.o\n\
+          gcc  -o {test_dir}/obj/dbg/verbose_test {test_dir}/obj/dbg/main.c.o  \n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make clean MODULE_VERBOSE=1 MODULE_CSUITE=gcc MODULE_FLAV=dbg
+        expected_stdout: |+
+          Cleaning 'verbose_test'
+          rm -f {test_dir}/obj/dbg/main.c.o {test_dir}/obj/dbg/main.c.d {test_dir}/obj/dbg/verbose_test
+      - base: settings.common_steps.in_test_dir
+        cmd: make MODULE_VERBOSE=1 MODULE_BIN_TYPE=static MODULE_CSUITE=gcc MODULE_FLAV=dbg
+        expected_stdout: "Building 'verbose_test'\n\
+          gcc -MMD -MP -g -O0 -DDEBUG=1 -D__DEBUG__=1 -c {test_dir}/main.c \
+          -o {test_dir}/obj/dbg/main.c.o\n\
+          ar -rscv  {test_dir}/obj/dbg/libverbose_test.a {test_dir}/obj/dbg/main.c.o  \n\
+          a - {test_dir}/obj/dbg/main.c.o\n"
+      - base: settings.common_steps.in_test_dir
+        cmd: make clean MODULE_BIN_TYPE=static MODULE_CSUITE=gcc MODULE_FLAV=dbg
+        expected_stdout: "Cleaning 'verbose_test'\n"
+    post_run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make clean
+      - base: settings.common_steps.hard_clean_step
