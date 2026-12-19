@@ -125,6 +125,34 @@ tests:
     short_desc: Test build flavor configurations
     groups: [sanity, flavors]
 
+  - name: 008_clean_order
+    short_desc: Test pre-clean, artifact/submodule clean, and post-clean order
+    groups: [sanity, clean_order]
+    pre_run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make -j clean
+    run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make -j
+      - base: settings.common_steps.in_test_dir
+        cmd: make -j4 clean VERIFY_CLN_ARTIFACTS=1
+        output_filters:
+          - from_str: 'sub[0-9]'
+            to_str: 'subX'
+            regex: true
+        expected_stdout: |
+          Cleaning 'clean_order'
+          pre_cln
+          pre_cln
+          Cleaning 'subX'
+          Cleaning 'subX'
+          post_cln
+          post_cln
+    post_run:
+      - base: settings.common_steps.in_test_dir
+        cmd: make -j clean
+      - base: settings.common_steps.hard_clean_step
+
   - name: 100_binaries
     base: make_base
     short_desc: Test binary artifact types and linking
