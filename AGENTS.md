@@ -31,7 +31,7 @@ Design goals that must be preserved:
 | `test/xeet.yaml` | XEET test definitions. |
 | `test/NNN_name/` | One directory per test (Makefiles, sources, scripts, expected output). |
 | `test/hard_clean.sh` | Deletes every `obj/` and `lib/` directory under the current directory. |
-| `.github/workflows/sanity.yml` | CI: runs `./run_test.sh` on pushes to `master` and `devel`. |
+| `.github/workflows/sanity.yml` | CI: installs `xeet` and `clang`, and runs `./run_test.sh -j`. |
 
 ## How `module.inc.mk` works
 
